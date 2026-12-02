@@ -198,6 +198,7 @@ puis on rend. La procédure complète (où trouver la prise, quoi couper, où in
   noir du 20/11 « pas assez raffiné ») : DM Serif Display 72 px, crème et accent terracotta en couleur de texte, sous un
   filet terracotta de 2 px, sur un voile dégradé très doux en haut de l'image, sans aplat ; il entre et sort en fondu ; il reste les 5 premières secondes et
   revient sur les 4 dernières (Florent, 23/11), réglables par vidéo (`jusqua`, `fin`) selon le style de la vidéo. Ces réglages sont en tête de `montage.ts`.
+- **Fond de la pièce remplacé** (Florent, 02/12/2026 : « je n'aime pas celui qui est chez moi », un fond noir ou en lien avec le design performance) : `fond-prise.sh <prise> <sortie.mp4>` détoure Florent avec Vision de macOS et le pose sur l'anthracite `#262523` avec une lueur terracotta douce derrière la tête ; la sortie devient la `source` du montage. Une prise filmée chez lui passe par là avant `montage.ts`.
 - Il faut whisper.cpp (`brew install whisper-cpp`) et son modèle medium dans `~/.cache/whisper.cpp/ggml-medium.bin`
   (le message d'erreur donne la commande pour le télécharger s'il manque).
 - Le travail intermédiaire (prise coupée, transcription, images des sous-titres, incrustations) reste dans
