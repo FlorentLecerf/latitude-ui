@@ -15,8 +15,20 @@
 //            les « jusqua » premières secondes, puis de retour sur les « fin » dernières (0 : pas de retour)
 //   "sous_titres": { "decalage": 0.3, "corrections": { "boîtes en": "watts en" } },   false pour s'en passer
 //   "incrustations": [ { "fond": "plafond", "debut": 20.5, "duree": 6 } ],          en secondes de la vidéo COUPÉE
-//   "miniature": 1.0                                        instant de la miniature (défaut : 1 s, le titre à l'écran)
+//   "miniature": 1.0,                                       instant de la miniature (défaut : 1 s)
+//   "ecrans": { ... }                                        reel TEXTE sur la prise (voir plus bas), à la place des sous-titres
 // }
+// Un reel texte (« "ecrans" », validé par Florent le 07/12/2026 sur la prise du footing) : la prise en fond, sans son, et
+// des écrans de texte noir sur bandeaux blancs arrondis qui prennent TOUTE la hauteur de l'image, par-dessus Florent
+// (« il faut que le texte prenne toute la hauteur de l'écran ») ; la même taille de texte sur chaque écran, ajustée pour
+// remplir le plus chargé ; chaque écran reste « duree_min » secondes au moins (8 par défaut) : la prise trop courte se
+// BOUCLE, jamais ralentie (le ralenti saccade).
+//   "ecrans": { "titre": "Faire du sport quand on dirige : du temps perdu ?", "titre_lignes": ["Faire du sport", "quand on dirige :", "du temps perdu ?"],
+//               "pages": [ { "blocs": [ { "h": "CE QU'ON ENTEND", "items": ["1/ « … »", "…"] } ], "cta": "…" } ],
+//               "duree_min": 8, "son": false }
+//
+// Une prise HDR de l'iPhone (HLG ou PQ) est d'abord passée en SDR par la conversion d'Apple (avconvert) : ffmpeg seul la
+// convertit sans adapter les couleurs, image délavée (Florent, 07/12/2026 : « la qualité de la vidéo est vraiment pas bonne »).
 // Une incrustation est le décor seul d'un fond du moteur (« "fond" », deux tons), sur fond transparent, posé en bas du
 // cadre sous les sous-titres. "plein": "<scénario.md>" pose à la place une courte vidéo animée en plein écran (le son
 // de Florent continue dessous).
@@ -30,6 +42,7 @@ import { ouvrirChrome, lireScenario, rendreIncrustation, preparer, image, ffmpeg
 
 const ICI = import.meta.dir, FONTS = join(ICI, "../tools/fonts"), FPS = 30;
 const MODELE = join(process.env.HOME!, ".cache/whisper.cpp/ggml-medium.bin");
+const BT709 = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"];
 const Y_SOUS_TITRES = 1380, Y_TITRE = 130; // centre des sous-titres (sous le menton, validé le 20/11/2026), haut du filet du titre (registre fin, 23/11)
 
 const run = (cmd: string, args: string[]) => {
@@ -42,18 +55,32 @@ const typo = (s: string) => s.replace(/'/g, "’").replace(/\s*([?!:;»])/g, " $
 const echap = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 // 1. la prise coupée : on garde le complément des coupes
+// 0. la prise HDR de l'iPhone (HLG « arib-std-b67 » ou PQ « smpte2084 ») passe en SDR par la conversion d'Apple, qui adapte
+// les couleurs (ffmpeg seul les délave). Plafond d'Apple : 10,5 Mb/s en H.264, quel que soit le réglage (testé le 07/12).
+function versSdr(src: string, travail: string) {
+  const trc = run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer", "-of", "csv=p=0", src]).trim();
+  if (!/arib-std-b67|smpte2084/.test(trc)) return src;
+  const sdr = join(travail, "sdr.mp4");
+  if (!existsSync(sdr) || Bun.file(sdr).lastModified < Bun.file(src).lastModified) {
+    run("avconvert", ["--source", src, "--preset", "Preset1920x1080", "--output", sdr, "--replace"]);
+    console.log(`prise HDR (${trc}) passée en SDR par avconvert`);
+  }
+  return sdr;
+}
+
 function couper(m: any, travail: string) {
-  const src = resolve(m.source.replace(/^~/, process.env.HOME!)), sortie = join(travail, "coupe.mp4"), cle = join(travail, "coupe.cle");
+  let src = resolve(m.source.replace(/^~/, process.env.HOME!)), sortie = join(travail, "coupe.mp4"), cle = join(travail, "coupe.cle");
   if (!existsSync(src)) throw new Error(`rush introuvable : ${src}`);
-  const signature = JSON.stringify([src, m.coupes || []]);
+  const signature = JSON.stringify([src, m.coupes || [], m.ecrans ? "ecrans" : ""]);
   if (existsSync(sortie) && existsSync(cle) && readFileSync(cle, "utf8") === signature) return sortie;
+  src = versSdr(src, travail);
   const D = duree(src), coupes = [...(m.coupes || [])].sort((a: number[], b: number[]) => a[0] - b[0]);
   const garde: number[][] = []; let t = 0;
   for (const [a, b] of coupes) { if (a > t) garde.push([t, a]); t = Math.max(t, b); }
   if (t < D) garde.push([t, D]);
   const fc = garde.map(([a, b], i) => `[0:v]trim=${a}:${b},setpts=PTS-STARTPTS[v${i}];[0:a]atrim=${a}:${b},asetpts=PTS-STARTPTS[a${i}]`).join(";")
     + ";" + garde.map((_, i) => `[v${i}][a${i}]`).join("") + `concat=n=${garde.length}:v=1:a=1[v][a]`;
-  run("ffmpeg", ["-y", "-loglevel", "error", "-i", src, "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", sortie]);
+  run("ffmpeg", ["-y", "-loglevel", "error", "-i", src, "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "14", "-pix_fmt", "yuv420p", ...BT709, "-c:a", "aac", "-b:a", "192k", sortie]);
   writeFileSync(cle, signature);
   return sortie;
 }
@@ -130,6 +157,84 @@ html,body{margin:0;background:transparent}
   return { fichiers, titrePng };
 }
 
+// 4 bis. les écrans d'un reel texte : bandeaux blancs, texte noir, sur toute la hauteur (Florent, 07/12/2026). Une seule taille
+// de texte pour tous les écrans, la plus grande qui fait tenir le plus chargé ; espaces insécables du français (« », : ? ! %),
+// et les deux derniers mots d'un élément liés pour ne jamais laisser un mot seul sur sa ligne.
+const NBSP = "\u00a0";
+const insecables = (s: string) => echap(s.replace(/'/g, "’")).replace(/«\s*/g, "«" + NBSP).replace(/\s*([»:;?!%])/g, NBSP + "$1")
+  .replace(/(\d+) sur (\d+)/g, "$1" + NBSP + "sur" + NBSP + "$2").replace(/ ([^ ]+)$/, NBSP + "$1");
+async function rendreEcrans(c: any, e: any, travail: string) {
+  const page = join(travail, "ecrans.html"), HAUT = 150, ZONE = 1560; // de 150 à 1 710 px : sous la barre du haut, au-dessus des boutons du bas
+  const titre = (e.titre_lignes || [e.titre]).map(insecables).join("<br>");
+  writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:"DM Sans";font-weight:500;src:url("file://${FONTS}/dm-sans-500.woff")}
+@font-face{font-family:"DM Sans";font-weight:800;src:url("file://${FONTS}/DMSans-ExtraBold.ttf")}
+html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hidden;font-family:"DM Sans";color:#111}
+#z{position:absolute;top:${HAUT}px;left:44px;right:44px;height:${ZONE}px;display:flex;flex-direction:column;justify-content:space-between}
+.t{text-align:center;font-weight:800;font-size:66px;line-height:1.36}
+p{margin:0 0 .22em;line-height:1.36;font-weight:500}
+p.h{font-weight:800;font-size:.92em;letter-spacing:.05em;margin-top:.7em}
+p.h:first-child{margin-top:0}
+p.c{font-weight:800;text-align:center}
+span{background:#fff;padding:.08em .4em;border-radius:.32em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+</style><div id="z"></div>`);
+  await c.cdp("Emulation.setDeviceMetricsOverride", { width: 1080, height: 1920, deviceScaleFactor: 1, mobile: false });
+  await c.cdp("Page.navigate", { url: "file://" + encodeURI(page) });
+  for (let i = 0; i < 50 && (await c.js(`!!document.getElementById("z") && document.readyState === "complete"`).catch(() => false)) !== true; i++) await Bun.sleep(100);
+  await c.js(`document.fonts.load('500 40px "DM Sans"').then(() => document.fonts.load('800 40px "DM Sans"'))`);
+  const html = (pg: any) => `<div class="t"><span>${titre}</span></div><div>` + (pg.blocs || []).map((b: any) =>
+      (b.h ? `<p class="h"><span>${insecables(b.h)}</span></p>` : "") + (b.items || []).map((x: string) => `<p><span>${insecables(x)}</span></p>`).join("")).join("")
+    + `</div>` + (pg.cta ? `<p class="c"><span>${insecables(pg.cta)}</span></p>` : "");
+  // la plus grande taille qui laisse au moins 130 px d'air entre les blocs, page par page, puis la plus petite des pages
+  const tailles: number[] = [];
+  for (const pg of e.pages) tailles.push(await c.js(`(() => { const z = document.getElementById("z"); z.innerHTML = ${JSON.stringify(html(pg))};
+    let f = 30; const tient = () => [...z.children].reduce((a, x) => a + x.offsetHeight, 0) + 130 <= z.clientHeight;
+    z.style.fontSize = f + "px"; while (f < 80) { z.style.fontSize = (f + 0.5) + "px"; if (!tient()) break; f += 0.5; } return f; })()`));
+  const f = Math.min(...tailles);
+  await c.cdp("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+  const cliche = async (inner: string, fichier: string, haut = HAUT) => {
+    await c.js(`(() => { const z = document.getElementById("z"); z.style.top = "${haut}px"; z.style.fontSize = "${f}px"; z.innerHTML = ${JSON.stringify(inner)}; })()`);
+    const shot = await c.cdp("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: 1080, height: 1920, scale: 1 } });
+    writeFileSync(fichier, Buffer.from(shot.result.data, "base64"));
+  };
+  const fichiers: string[] = [];
+  for (const [k, pg] of e.pages.entries()) { const fi = join(travail, `ecran-${k + 1}.png`); await cliche(html(pg), fi); fichiers.push(fi); }
+  // la miniature : le titre seul, descendu dans la zone centrale 3:4 que gardent les grilles des profils (240 à 1 680 px)
+  const titreMini = join(travail, "ecran-titre.png");
+  await cliche(`<div class="t"><span>${titre}</span></div>`, titreMini, 330);
+  await c.cdp("Emulation.setDefaultBackgroundColorOverride", {});
+  console.log(`écrans : ${fichiers.length}, texte à ${f} px (tailles possibles par écran : ${tailles.join(", ")})`);
+  return { fichiers, titreMini };
+}
+
+// le reel texte : la prise (bouclée si elle est trop courte pour laisser chaque écran « duree_min » secondes), sans son par
+// défaut, et les écrans en fondu, à parts égales
+async function reelTexte(m: any, coupe: string, D0: number, sortie: string, nom: string, travail: string) {
+  const e = m.ecrans, N = e.pages.length, D = Math.max(D0, N * Number(e.duree_min ?? 8));
+  const c = await ouvrirChrome();
+  try {
+    const { fichiers, titreMini } = await rendreEcrans(c, e, travail);
+    const P = D / N, entrees = [...(D > D0 ? ["-stream_loop", "-1"] : []), "-i", coupe], fc: string[] = [];
+    let v = "[0:v]";
+    fichiers.forEach((fi, k) => {
+      entrees.push("-loop", "1", "-t", String(D), "-i", fi);
+      const a = k * P, b = (k + 1) * P, fin = k < N - 1 ? `,fade=out:st=${(b - 0.25).toFixed(2)}:d=0.25:alpha=1` : "";
+      fc.push(`[${k + 1}:v]format=rgba,fade=in:st=${a.toFixed(2)}:d=${k ? 0.25 : 0.3}:alpha=1${fin}[e${k}]`, `${v}[e${k}]overlay=0:0[o${k}]`);
+      v = `[o${k}]`;
+    });
+    fc.push(`${v}format=yuv420p[v]`);
+    const son = e.son === true ? ["-map", "0:a"] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"];
+    if (e.son !== true) entrees.push(...son);
+    const mp4 = join(sortie, `${nom}.mp4`);
+    run("ffmpeg", ["-y", "-loglevel", "error", ...entrees, "-filter_complex", fc.join(";"), "-map", "[v]", ...(e.son === true ? ["-map", "0:a"] : ["-map", `${N + 1}:a`]),
+      "-t", String(D), "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-profile:v", "high", "-pix_fmt", "yuv420p", ...BT709,
+      "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4]);
+    const jpg = join(sortie, `${nom}-miniature.jpg`);
+    run("ffmpeg", ["-y", "-loglevel", "error", "-ss", String(m.miniature ?? Math.min(7, D0 / 2)), "-i", coupe, "-i", titreMini, "-filter_complex", "[0:v][1:v]overlay", "-frames:v", "1", "-q:v", "2", jpg]);
+    console.log(`reel texte : ${D.toFixed(1)} s${D > D0 ? " (prise bouclée)" : ""}, ${N} écrans de ${P.toFixed(1)} s\nvidéo : ${mp4}\nminiature : ${jpg}`);
+  } finally { c.fermer(); }
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2), opt = (n: string) => { const i = args.indexOf("--" + n); return i >= 0 ? args[i + 1] : undefined; };
   const fichier = args.find((a, i) => !a.startsWith("--") && !(args[i - 1] || "").match(/^--(sortie|nom)$/));
@@ -140,7 +245,9 @@ if (import.meta.main) {
   const debut = Date.now();
   let c: any;
   try {
-    const coupe = couper(m, travail), D = duree(coupe);
+    const coupe = couper(m, travail), D0 = duree(coupe);
+    if (m.ecrans) { await reelTexte(m, coupe, D0, sortie, nom, travail); process.exit(0); }
+    const D = D0;
     const groupes = m.sous_titres === false ? [] : grouper(transcrire(coupe, travail), m.sous_titres);
     console.log(`prise coupée : ${D.toFixed(1)} s, ${groupes.length} sous-titres`);
     if (args.includes("--transcription")) {
@@ -187,9 +294,12 @@ if (import.meta.main) {
     }
     const graphe = join(travail, "graphe.txt"); writeFileSync(graphe, fc.join(";") || "[0:v]null[o0]");
     const mp4 = join(sortie, `${nom}.mp4`);
-    run("ffmpeg", ["-y", "-loglevel", "error", ...entrees, "-filter_complex_script", graphe, "-map", fc.length ? v : "[o0]", "-map", "0:a", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", "-t", String(D), mp4]);
+    run("ffmpeg", ["-y", "-loglevel", "error", ...entrees, "-filter_complex_script", graphe, "-map", fc.length ? v : "[o0]", "-map", "0:a", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p", ...BT709, "-c:a", "copy", "-movflags", "+faststart", "-t", String(D), mp4]);
+    // la miniature : la prise coupée sans sous-titre, le titre descendu dans la zone 3:4 (240 à 1 680 px) que gardent les grilles
+    // des profils TikTok et Instagram (vu le 02/12 : le titre tout en haut sautait au recadrage)
     const jpg = join(sortie, `${nom}-miniature.jpg`);
-    run("ffmpeg", ["-y", "-loglevel", "error", "-ss", String(m.miniature ?? 1), "-i", mp4, "-frames:v", "1", "-q:v", "2", jpg]);
+    if (titrePng) run("ffmpeg", ["-y", "-loglevel", "error", "-ss", String(m.miniature ?? 1), "-i", coupe, "-i", titrePng, "-filter_complex", "[0:v][1:v]overlay=0:110", "-frames:v", "1", "-q:v", "2", jpg]);
+    else run("ffmpeg", ["-y", "-loglevel", "error", "-ss", String(m.miniature ?? 1), "-i", mp4, "-frames:v", "1", "-q:v", "2", jpg]);
     console.log(`vidéo : ${mp4}\nminiature : ${jpg}\nfait en ${((Date.now() - debut) / 1000).toFixed(0)} s`);
   } catch (e: any) {
     console.error("ÉCHEC : " + (e?.message || e));
