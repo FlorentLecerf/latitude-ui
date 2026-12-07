@@ -75,6 +75,10 @@ Sérieux et haut de gamme sans jamais être froid.
 - **Easing :** `cubic-bezier(.22,.61,.36,1)`. **Durée de référence :** 220ms.
 - Fades + translations subtiles à l'entrée, transitions d'état fluides, micro-lift au hover des cartes/lignes.
 
+## Graphiques
+
+- Séries : `--serie-1` (terracotta) → `--serie-2` (bleu froid) → `--serie-3` (vert `success`) → `--serie-4` (or `warning`) ; `--serie-1-teinte` à `--serie-3-teinte` = la même, mêlée au fond de la carte (pas de teinte 4). Jamais une couleur en dur dans un graphique. Règles complètes : `DESIGN.md` du CRM, « Graphiques ».
+
 ## Composants (`@latitude/ui`)
 `Button` (primary/ghost/soft/outline/danger · size sm/md ; `danger` = suppression : rouge teinté + filet, jamais terracotta) · `Card` (+hover, +elevated, +padded) · `Badge` (ok/warn/err/info/neutral/accent) ·
 `StatCard` · `StatTile` (+ `InfoDot`, `StatTileAside`, `FunnelArrow`, `FunnelDivider` : LA carte de chiffre — 88 px, titre et chiffre centrés, chiffre calé en bas, ⓘ à droite du titre hors du centrage — prop `info`, il EXPLIQUE en une phrase —, rien sous le chiffre ; règles du 12/11 et du 17/11/2026) · `List` + `ListHead` + `ListRow` + `Pill` · `ProgressBar` · `Logo` ·
