@@ -162,6 +162,25 @@
 }
 
 /* ---------------------------------------------------------------------------
+   4 bis. LA PALETTE DES GRAPHIQUES (`--serie-*`)
+   Par défaut, une série = `--serie-1` ; deux = 1 + 2 ; trois = 1 + 2 + 3 ; quatre = + 4. Le CODE COULEUR
+   PAR MESURE du CRM (signé 1, facturé 2, encaissé 3, pipe 4 ; trafic 2, leads 3, R1 sa teinte) passe devant
+   cet ordre (07/12). Les tons des cartes, rien d'inventé. Une `--serie-N-teinte` = la même, adoucie.
+   Montée du CRM le 07/12/2026 (avant : `globals.css` du CRM), valeurs à l'identique.
+   --------------------------------------------------------------------------- */
+:root {
+  --serie-1: var(--primary);
+  --serie-2: var(--heat-froid-hue);
+  --serie-3: var(--color-success);
+  --serie-4: var(--color-warning);
+  /* Mêlée au FOND de la carte (et non au blanc) : en sombre, les bases sont déjà pâles, un mélange au
+     blanc les rendait presque identiques à leur part pleine (revues du 27/11 : ΔE 9-12 → 17-21). */
+  --serie-1-teinte: color-mix(in srgb, var(--serie-1) 55%, var(--surface));
+  --serie-2-teinte: color-mix(in srgb, var(--serie-2) 55%, var(--surface));
+  --serie-3-teinte: color-mix(in srgb, var(--serie-3) 55%, var(--surface));
+}
+
+/* ---------------------------------------------------------------------------
    5. BASE + UTILITAIRES HÉRITÉS (préservés à l'identique)
    --------------------------------------------------------------------------- */
 body {
