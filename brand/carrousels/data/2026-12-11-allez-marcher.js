@@ -8,7 +8,7 @@ window.CARROUSEL = {
     { type: "editorial", titre: "1. Marchez dans la nature, *pas dans la rue*", corps: "C'est dans la nature que les pensées en boucle baissent. Un parc, un bord de rivière ou un chemin de campagne à dix minutes de votre bureau suffit." },
     { type: "editorial", titre: "2. Partez avec *une seule décision*", corps: "Écrivez-la en une phrase sur un papier avant de sortir, pour ne pas sauter d'un sujet à l'autre pendant la marche." },
     { type: "editorial", titre: "3. Le soir de votre marche, *un carnet à côté du lit*", corps: "Souvent, des idées sur votre décision vous reviennent la nuit ou au réveil. Notez-les avant de regarder votre téléphone." },
-    { type: "editorial", titre: "4. Une conversation difficile ? *Proposez de marcher.*", corps: "Avec un associé ou un collaborateur, vous avancez côte à côte, sans vous regarder dans les yeux, et chacun baisse la garde. Avec un autre dirigeant, en l'écoutant, vous voyez qu'il relève les mêmes challenges que vous." },
+    { type: "editorial", titre: "4. Une conversation difficile ? *Proposez de marcher.*", corps: "Avec un associé ou un collaborateur, vous avancez côte à côte, sans vous regarder dans les yeux, et chacun baisse la garde." },
     { type: "editorial", titre: "Faites *le test* ce week-end", corps: "Prenez la décision qui tourne en boucle chez vous depuis des semaines, et appliquez ces 4 conseils." }
   ]
 };
